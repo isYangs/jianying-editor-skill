@@ -30,7 +30,19 @@ except ImportError:
     FASTAPI_AVAILABLE = False
     print("⚠️ FastAPI 未安装，请运行: pip install fastapi uvicorn")
 
-# 剪映自动导出
+# 剪映自动导出（支持直接运行本脚本时自动注入 scripts 与 vendor 路径）
+_scripts_dir = str(Path(__file__).resolve().parent.parent)
+if _scripts_dir not in sys.path:
+    sys.path.insert(0, _scripts_dir)
+
+try:
+    from utils.env_setup import setup_env
+    from utils.formatters import get_default_drafts_root
+
+    setup_env()
+except Exception:
+    get_default_drafts_root = None
+
 try:
     import pyJianYingDraft as draft
     from pyJianYingDraft import ExportResolution, ExportFramerate
@@ -46,11 +58,19 @@ except ImportError:
 DEFAULT_PORT = 8765
 DEFAULT_HOST = "0.0.0.0"
 
-# 剪映草稿目录
-JIANYING_DRAFTS_PATH = os.environ.get(
-    "JIANYING_DRAFTS_PATH",
-    r"C:\Users\Administrator\AppData\Local\JianyingPro\User Data\Projects\com.lveditor.draft"
+# 剪映草稿目录（优先使用环境变量，其次自动探测当前用户的剪映目录）
+_default_drafts_path = (
+    get_default_drafts_root()
+    if get_default_drafts_root is not None
+    else os.path.join(
+        os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
+        "JianyingPro",
+        "User Data",
+        "Projects",
+        "com.lveditor.draft",
+    )
 )
+JIANYING_DRAFTS_PATH = os.environ.get("JIANYING_DRAFTS_PATH") or _default_drafts_path
 
 # =============================================================================
 # 导出任务队列

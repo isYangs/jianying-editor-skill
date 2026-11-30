@@ -2,7 +2,10 @@
 import json
 import os
 import sys
-from .jy_wrapper import JyProject
+try:
+    from .jy_wrapper import JyProject
+except ImportError:
+    from jy_wrapper import JyProject
 import pyJianYingDraft as draft
 
 def apply_smart_zoom(project: JyProject, video_segment, events_json_path: str, zoom_scale=150, zoom_duration_us=500000):
