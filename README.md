@@ -1,4 +1,4 @@
-# jianying-editor v1.0.0
+# jianying-editor v1.5.0
 
 **剪映 (JianYing) AI 自动化剪辑 Skill。** 通过自然语言告诉 AI 你想做什么视频，它帮你完成从写文案、配音、加字幕、选音乐、上特效到最终导出的整套流程。
 

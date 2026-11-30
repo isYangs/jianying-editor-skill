@@ -15,7 +15,7 @@ if scripts_path not in sys.path:
 
 from cloud_manager import CloudManager
 from core.mocking_ops import MockAudioMaterial
-from jy_wrapper import JyProject, draft
+from jy_wrapper import JyProject, draft, export_draft_srt, main as wrapper_cli_main
 from utils.formatters import safe_tim
 
 
@@ -165,6 +165,101 @@ class TestJyWrapper(unittest.TestCase):
         self.assertIn("AudioTrack_1", p.script.tracks)
         self.assertEqual(len(p.script.tracks["AudioTrack"].segments), 1)
         self.assertEqual(len(p.script.tracks["AudioTrack_1"].segments), 1)
+
+    def test_12_from_template_and_clone_cli(self):
+        """测试安全克隆模板草稿（Python API 与 CLI）"""
+        tpl = JyProject("MasterTpl", drafts_root=self.test_output, overwrite=True)
+        tpl.add_text_simple("模板标题", "0s", "2s")
+        tpl.save()
+
+        cloned = JyProject.from_template(
+            "MasterTpl", "ClonedDraft", drafts_root=self.test_output, overwrite=True
+        )
+        cloned.save()
+        self.assertTrue(os.path.exists(os.path.join(self.test_output, "ClonedDraft", "draft_content.json")))
+
+        rc = wrapper_cli_main(
+            [
+                "clone",
+                "--template",
+                "MasterTpl",
+                "--name",
+                "ClonedCLI",
+                "--drafts-root",
+                self.test_output,
+                "--json",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        self.assertTrue(os.path.exists(os.path.join(self.test_output, "ClonedCLI", "draft_content.json")))
+
+    def test_13_export_srt_api_and_cli(self):
+        """测试导出草稿文本轨道为标准 SRT"""
+        p = JyProject("SrtDraft", drafts_root=self.test_output, overwrite=True)
+        p.add_text_simple("第一句字幕", "0s", "2s")
+        p.add_text_simple("第二句字幕", "2.5s", "3s")
+        p.save()
+
+        srt_path = os.path.join(self.test_output, "out.srt")
+        info = export_draft_srt("SrtDraft", output_path=srt_path, drafts_root=self.test_output)
+        self.assertEqual(info["count"], 2)
+        with open(srt_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        self.assertIn("00:00:00,000 --> 00:00:02,000", content)
+        self.assertIn("第一句字幕", content)
+        self.assertIn("00:00:02,500 --> 00:00:05,500", content)
+        self.assertIn("第二句字幕", content)
+
+        cli_srt = os.path.join(self.test_output, "cli_out.srt")
+        rc = wrapper_cli_main(
+            [
+                "export-srt",
+                "--name",
+                "SrtDraft",
+                "--output",
+                cli_srt,
+                "--drafts-root",
+                self.test_output,
+                "--json",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        self.assertTrue(os.path.exists(cli_srt))
+
+    def test_14_export_video_windows_local_dispatch(self):
+        """测试 Windows 本地导出分支正确委托给 auto_exporter"""
+        p = JyProject("WinExportDraft", drafts_root=self.test_output, overwrite=True)
+        out_mp4 = os.path.join(self.test_output, "demo.mp4")
+
+        with patch("jy_wrapper.IS_MACOS", False), patch(
+            "auto_exporter.auto_export",
+            return_value=(0, {"ok": True, "code": "ok", "reason": "", "data": {"output": out_mp4}}),
+        ) as mock_export:
+            result = p.export_video(out_mp4, resolution="1080", fps="60")
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["output"], out_mp4)
+        mock_export.assert_called_once_with(
+            "WinExportDraft", out_mp4, resolution="1080", framerate="60"
+        )
+
+    def test_15_apply_zoom_cli_validation(self):
+        """测试 apply-zoom CLI 对缺失输入文件返回码为 2"""
+        rc = wrapper_cli_main(
+            [
+                "apply-zoom",
+                "--name",
+                "ZoomMissing",
+                "--video",
+                os.path.join(self.test_output, "not_exist.mp4"),
+                "--json",
+                os.path.join(self.test_output, "events.json"),
+                "--drafts-root",
+                self.test_output,
+                "--json-output",
+            ]
+        )
+        self.assertEqual(rc, 2)
 
     @classmethod
     def tearDownClass(cls):
